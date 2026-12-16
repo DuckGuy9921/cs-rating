@@ -1,0 +1,48 @@
+name: Update rating
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/rating.yml"]
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get rating from Leetify
+        env:
+          LEETIFY_API_KEY: ${{ secrets.LEETIFY_API_KEY }}
+        run: |
+          cat > /tmp/update.js <<'EOF'
+          const fs = require("fs");
+          (async () => {
+            const res = await fetch("https://api-public.cs-prod.leetify.com/v3/profile?steam64_id=76561199243153571", {
+              headers: { _leetify_key: process.env.LEETIFY_API_KEY },
+            });
+            if (!res.ok) throw new Error("Leetify said HTTP " + res.status);
+            const premier = (await res.json()).ranks?.premier;
+            if (typeof premier !== "number" || premier <= 0) {
+              console.log("No Premier rating this season yet. Nothing saved.");
+              return;
+            }
+            let data = { premier: null, history: [] };
+            try { data = JSON.parse(fs.readFileSync("rating.json", "utf8")); } catch {}
+            if (data.premier === premier) return console.log("No change: " + premier);
+            const d = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix" }).format(new Date());
+            data.premier = premier;
+            data.history = [...data.history, { d, r: premier }].slice(-30);
+            fs.writeFileSync("rating.json", JSON.stringify(data));
+            console.log("Saved " + premier);
+          })().catch(e => { console.error(e.message); process.exit(1); });
+          EOF
+          node /tmp/update.js
+      - name: Save the file
+        run: |
+          [ -f rating.json ] || exit 0
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add rating.json
+          git diff --cached --quiet || (git commit -m "Update rating" && git push)
