@@ -51,19 +51,23 @@ jobs:
             const lastMatch = async (isMode, old) => {
               const m = matches.filter(isMode).pop();
               if (!m) return old || null;
-              if (old && old.id === m.id && old.kd != null) return old;
+              if (old && old.id === m.id && old.kd != null && old.dpr != null) return old;
               const sc = Array.isArray(m.score) && m.score.length === 2 ? [...m.score].sort((a, b) => (m.outcome === "loss" ? a - b : b - a)) : null;
-              let kd = null;
+              let kd = null, hs = null, dpr = null;
               try {
                 const r = await fetch("https://api-public.cs-prod.leetify.com/v2/matches/" + encodeURIComponent(m.id), { headers: { _leetify_key: process.env.LEETIFY_API_KEY } });
                 console.log("match details HTTP " + r.status);
                 if (r.ok) {
                   const me = ((await r.json()).stats || []).find((p) => p.steam64_id === "76561199243153571");
-                  if (me && typeof me.total_kills === "number") kd = [me.total_kills, me.total_deaths];
+                  if (me && typeof me.total_kills === "number") {
+                  kd = [me.total_kills, me.total_deaths];
+                  if (typeof me.total_hs_kills === "number") hs = Math.round((100 * me.total_hs_kills) / Math.max(1, me.total_kills));
+                  if (typeof me.dpr === "number") dpr = Math.round(me.dpr);
+                }
                 }
               } catch (e) { console.log("match details failed: " + e.message); }
               const map = String(m.map_name || "").replace(/^[a-z]+_/, "");
-              return { id: m.id, map: map.charAt(0).toUpperCase() + map.slice(1), score: sc ? sc.join("-") : null, kd };
+              return { id: m.id, map: map.charAt(0).toUpperCase() + map.slice(1), score: sc ? sc.join("-") : null, kd, hs, dpr };
             };
             const last = await lastMatch((m) => m.rank_type === 11, old.last);
             const wingmanLast = await lastMatch((m) => m.rank_type === 7 || m.data_source === "matchmaking_wingman", old.wingmanLast);
