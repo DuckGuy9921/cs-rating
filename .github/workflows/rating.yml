@@ -23,17 +23,25 @@ jobs:
               headers: { _leetify_key: process.env.LEETIFY_API_KEY },
             });
             if (!res.ok) throw new Error("Leetify said HTTP " + res.status);
-            const premier = (await res.json()).ranks?.premier;
+            const profile = await res.json();
+            const premier = profile.ranks?.premier;
             if (typeof premier !== "number" || premier <= 0) {
               console.log("No Premier rating this season yet. Nothing saved.");
               return;
             }
-            let data = { premier: null, history: [] };
-            try { data = JSON.parse(fs.readFileSync("rating.json", "utf8")); } catch {}
-            if (data.premier === premier) return console.log("No change: " + premier);
-            const d = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix" }).format(new Date());
-            data.premier = premier;
-            data.history = [...data.history, { d, r: premier }].slice(-30);
+            let old = { premier: null, history: [] };
+            try { old = JSON.parse(fs.readFileSync("rating.json", "utf8")); } catch {}
+            const day = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix" }).format(new Date(t));
+            // past Premier matches (rank_type 11), oldest first
+            const past = (profile.recent_matches || [])
+              .filter((m) => m.rank_type === 11 && m.rank > 0)
+              .sort((a, b) => new Date(a.finished_at) - new Date(b.finished_at))
+              .map((m) => ({ d: day(m.finished_at), r: m.rank }));
+            console.log("Premier matches found: " + past.length);
+            let history = past.length > 1 ? past : old.history;
+            if (!history.length || history[history.length - 1].r !== premier) history = [...history, { d: day(Date.now()), r: premier }];
+            const data = { premier, history: history.slice(-30) };
+            if (JSON.stringify(data) === JSON.stringify(old)) return console.log("No change: " + premier);
             fs.writeFileSync("rating.json", JSON.stringify(data));
             console.log("Saved " + premier);
           })().catch(e => { console.error(e.message); process.exit(1); });
