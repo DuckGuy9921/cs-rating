@@ -40,7 +40,7 @@ jobs:
             console.log("Premier matches found: " + past.length);
             let history = past.length > 1 ? past : old.history;
             if (!history.length || history[history.length - 1].r !== premier) history = [...history, { d: day(Date.now()), r: premier }];
-            const data = { premier, history: history.slice(-30) };
+            const data = { premier, history: history.slice(-100) };
             if (JSON.stringify(data) === JSON.stringify(old)) return console.log("No change: " + premier);
             fs.writeFileSync("rating.json", JSON.stringify(data));
             console.log("Saved " + premier);
