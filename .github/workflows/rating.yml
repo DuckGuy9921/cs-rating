@@ -24,26 +24,25 @@ jobs:
             });
             if (!res.ok) throw new Error("Leetify said HTTP " + res.status);
             const profile = await res.json();
-            const premier = profile.ranks?.premier;
-            if (typeof premier !== "number" || premier <= 0) {
-              console.log("No Premier rating this season yet. Nothing saved.");
-              return;
-            }
             let old = { premier: null, history: [] };
             try { old = JSON.parse(fs.readFileSync("rating.json", "utf8")); } catch {}
             const day = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix" }).format(new Date(t));
-            // past Premier matches (rank_type 11), oldest first
-            const past = (profile.recent_matches || [])
-              .filter((m) => m.rank_type === 11 && m.rank > 0)
-              .sort((a, b) => new Date(a.finished_at) - new Date(b.finished_at))
-              .map((m) => ({ d: day(m.finished_at), r: m.rank }));
-            console.log("Premier matches found: " + past.length);
-            let history = past.length > 1 ? past : old.history;
-            if (!history.length || history[history.length - 1].r !== premier) history = [...history, { d: day(Date.now()), r: premier }];
-            const data = { premier, history: history.slice(-100) };
-            if (JSON.stringify(data) === JSON.stringify(old)) return console.log("No change: " + premier);
+            const matches = [...(profile.recent_matches || [])].sort((a, b) => new Date(a.finished_at) - new Date(b.finished_at));
+            // one mode: its current rank and its past matches, oldest first
+            const mode = (label, current, isMode, oldRank, oldHistory) => {
+              const past = matches.filter((m) => isMode(m) && m.rank > 0).map((m) => ({ d: day(m.finished_at), r: m.rank }));
+              console.log(label + " matches found: " + past.length);
+              const now = typeof current === "number" && current > 0 ? current : past.length ? past[past.length - 1].r : oldRank;
+              let history = past.length > 1 ? past : oldHistory || [];
+              if (now && (!history.length || history[history.length - 1].r !== now)) history = [...history, { d: day(Date.now()), r: now }];
+              return [now ?? null, history.slice(-100)];
+            };
+            const [premier, history] = mode("Premier", profile.ranks?.premier, (m) => m.rank_type === 11, old.premier, old.history);
+            const [wingman, wingmanHistory] = mode("Wingman", profile.ranks?.wingman, (m) => m.rank_type === 7 || m.data_source === "matchmaking_wingman", old.wingman, old.wingmanHistory);
+            const data = { premier, history, wingman, wingmanHistory };
+            if (JSON.stringify(data) === JSON.stringify(old)) return console.log("No change");
             fs.writeFileSync("rating.json", JSON.stringify(data));
-            console.log("Saved " + premier);
+            console.log("Saved " + premier + " / " + wingman);
           })().catch(e => { console.error(e.message); process.exit(1); });
           EOF
           node /tmp/update.js
