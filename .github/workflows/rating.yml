@@ -39,7 +39,15 @@ jobs:
             };
             const [premier, history] = mode("Premier", profile.ranks?.premier, (m) => m.rank_type === 11, old.premier, old.history);
             const [wingman, wingmanHistory] = mode("Wingman", profile.ranks?.wingman, (m) => m.rank_type === 7 || m.data_source === "matchmaking_wingman", old.wingman, old.wingmanHistory);
-            const data = { premier, history, wingman, wingmanHistory };
+            // the last 5 results of a mode, oldest first: W, L or T
+            const form = (isMode, old) => {
+              const out = matches.filter(isMode).map((m) => ({ win: "W", loss: "L", tie: "T" })[m.outcome]).filter(Boolean).slice(-5);
+              console.log("results: " + (out.join("") || "none"));
+              return out.length ? out : old || [];
+            };
+            const results = form((m) => m.rank_type === 11, old.results);
+            const wingmanResults = form((m) => m.rank_type === 7 || m.data_source === "matchmaking_wingman", old.wingmanResults);
+            const data = { premier, history, wingman, wingmanHistory, results, wingmanResults };
             if (JSON.stringify(data) === JSON.stringify(old)) return console.log("No change");
             fs.writeFileSync("rating.json", JSON.stringify(data));
             console.log("Saved " + premier + " / " + wingman);
